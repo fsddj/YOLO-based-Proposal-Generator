@@ -7,16 +7,16 @@ Usage:
 
 Usage - formats:
     $ python val.py --weights yolov5s.pt                 # PyTorch
-                              yolov5s.torchscript        # TorchScript
-                              yolov5s.onnx               # ONNX Runtime or OpenCV DNN with --dnn
-                              yolov5s_openvino_model     # OpenVINO
-                              yolov5s.engine             # TensorRT
-                              yolov5s.mlpackage          # CoreML (macOS-only)
-                              yolov5s_saved_model        # TensorFlow SavedModel
-                              yolov5s.pb                 # TensorFlow GraphDef
-                              yolov5s.tflite             # TensorFlow Lite
-                              yolov5s_edgetpu.tflite     # TensorFlow Edge TPU
-                              yolov5s_paddle_model       # PaddlePaddle
+                                yolov5s.torchscript        # TorchScript
+                                yolov5s.onnx               # ONNX Runtime or OpenCV DNN with --dnn
+                                yolov5s_openvino_model     # OpenVINO
+                                yolov5s.engine             # TensorRT
+                                yolov5s.mlpackage          # CoreML (macOS-only)
+                                yolov5s_saved_model        # TensorFlow SavedModel
+                                yolov5s.pb                 # TensorFlow GraphDef
+                                yolov5s.tflite             # TensorFlow Lite
+                                yolov5s_edgetpu.tflite     # TensorFlow Edge TPU
+                                yolov5s_paddle_model       # PaddlePaddle
 """
 
 import argparse
@@ -58,7 +58,7 @@ from utils.general import (
     xywh2xyxy,
     xyxy2xywh,
 )
-from utils.metrics import ConfusionMatrix, ap_per_class, process_batch
+from utils.metrics import ConfusionMatrix, ap_per_class, box_iou, process_batch
 from utils.plots import output_to_target, plot_images, plot_val_study
 from utils.torch_utils import select_device, smart_inference_mode
 
@@ -244,11 +244,14 @@ def run(
     if isinstance(names, (list, tuple)):  # old format
         names = dict(enumerate(names))
     class_map = coco80_to_coco91_class() if is_coco else list(range(1000))
-    s = ("%22s" + "%11s" * 6) % ("Class", "Images", "Instances", "P", "R", "mAP50", "mAP50-95")
+    s = ("%22s" + "%11s" * 5) % ("Proposal Recall", "Images", "GT", "Proposals", "R@0.5", "R@0.75")
     tp, fp, p, r, f1, mp, mr, map50, ap50, map = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
     dt = Profile(device=device), Profile(device=device), Profile(device=device)  # profiling times
     loss = torch.zeros(3, device=device)
     jdict, stats, ap, ap_class = [], [], [], []
+    proposal_recall_list = []  # per-image recall@iou thresholds
+    n_total_proposals = 0
+    n_total_gts = 0
     callbacks.run("on_val_start")
     pbar = tqdm(dataloader, desc=s, bar_format=TQDM_BAR_FORMAT)  # progress bar
     for batch_i, (im, targets, paths, shapes) in enumerate(pbar):
@@ -304,10 +307,17 @@ def run(
                 scale_boxes(im[si].shape[1:], tbox, shape, shapes[si][1])  # native-space labels
                 labelsn = torch.cat((labels[:, 0:1], tbox), 1)  # native-space labels
                 correct = process_batch(predn, labelsn, iouv)
+                # Proposal recall: per-GT hit rate at each IoU threshold
+                if npr > 0:
+                    iou_matrix = box_iou(labelsn[:, 1:], predn[:, :4])  # (nl, npr)
+                    max_iou_per_gt = iou_matrix.max(dim=1).values  # (nl,)
+                    gt_recall = (max_iou_per_gt.unsqueeze(-1) >= iouv.unsqueeze(0)).float()  # (nl, niou)
+                    proposal_recall_list.append(gt_recall.mean(dim=0).unsqueeze(0))  # (1, niou)
+                    n_total_proposals += npr
+                    n_total_gts += nl
                 if plots:
                     confusion_matrix.process_batch(predn, labelsn)
             stats.append((correct, pred[:, 4], pred[:, 5], labels[:, 0]))  # (correct, conf, pcls, tcls)
-
             # Save/log
             if save_txt:
                 (save_dir / "labels").mkdir(parents=True, exist_ok=True)
@@ -323,25 +333,30 @@ def run(
 
         callbacks.run("on_val_batch_end", batch_i, im, targets, paths, shapes, preds)
 
-    # Compute metrics
+            # Compute metrics
     stats = [torch.cat(x, 0).cpu().numpy() for x in zip(*stats)]  # to numpy
-    if len(stats) and stats[0].any():
-        tp, fp, p, r, f1, ap, ap_class = ap_per_class(*stats, plot=plots, save_dir=save_dir, names=names)
-        ap50, ap = ap[:, 0], ap.mean(1)  # AP@0.5, AP@0.5:0.95
-        mp, mr, map50, map = p.mean(), r.mean(), ap50.mean(), ap.mean()
-    nt = np.bincount(stats[3].astype(int), minlength=nc)  # number of targets per class
 
-    # Print results
-    pf = "%22s" + "%11i" * 2 + "%11.3g" * 4  # print format
-    LOGGER.info(pf % ("all", seen, nt.sum(), mp, mr, map50, map))
-    if nt.sum() == 0:
-        LOGGER.warning(f"WARNING ⚠️ no labels found in {task} set, can not compute metrics without labels")
+    # === Proposal metrics ===
+    if proposal_recall_list:
+        proposal_recall = torch.cat(proposal_recall_list, dim=0)  # (n_images, niou)
+        mean_recall = proposal_recall.mean(dim=0)  # (niou,)
+        r50 = mean_recall[0].item()   # Recall@IoU=0.5
+        r75 = mean_recall[5].item() if len(mean_recall) > 5 else 0.0  # Recall@IoU=0.75
+        ar = mean_recall.mean().item()  # Average Recall (0.5:0.95)
+        avg_proposals = n_total_proposals / seen if seen > 0 else 0.0
+        avg_gts = n_total_gts / seen if seen > 0 else 0.0
+    else:
+        r50 = r75 = ar = 0.0
+        avg_proposals = avg_gts = 0.0
 
-    # Print results per class
-    if (verbose or (nc < 50 and not training)) and nc > 1 and len(stats):
-        for i, c in enumerate(ap_class):
-            LOGGER.info(pf % (names[c], seen, nt[c], p[i], r[i], ap50[i], ap[i]))
+    mp = mr = ar
+    map50 = r50
+    map = ar
 
+    pf = "%22s" + "%11i" * 3 + "%11.3g" * 4
+    LOGGER.info(pf % ("Proposal", seen, n_total_gts, n_total_proposals, r50, r75, ar))
+    if n_total_gts == 0:
+        LOGGER.warning("WARNING no labels found in " + task + " set, cannot compute proposal recall")
     # Print speeds
     t = tuple(x.t / seen * 1e3 for x in dt)  # speeds per image
     if not training:
@@ -386,9 +401,7 @@ def run(
     if not training:
         s = f"\n{len(list(save_dir.glob('labels/*.txt')))} labels saved to {save_dir / 'labels'}" if save_txt else ""
         LOGGER.info(f"Results saved to {colorstr('bold', save_dir)}{s}")
-    maps = np.zeros(nc) + map
-    for i, c in enumerate(ap_class):
-        maps[c] = ap[i]
+    maps = np.zeros(1) + map
     return (mp, mr, map50, map, *(loss.cpu() / len(dataloader)).tolist()), maps, t
 
 

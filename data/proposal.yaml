@@ -1,0 +1,10 @@
+ # Proposal Generator dataset
+# Usage: modify 'path', 'train', 'val' to match your dataset layout
+# Then run:  python train.py --data data/proposal.yaml --cfg models/proposal.yaml
+
+path: ../datasets/drone-bird   # <— CHANGE THIS to your dataset root
+train: images/train            # train images (relative to 'path')
+val: images/val                # val images (relative to 'path')
+
+nc: 1                          # single class: "object"
+names: ['object']
