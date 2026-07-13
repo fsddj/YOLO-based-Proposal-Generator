@@ -58,7 +58,7 @@ from utils.general import (
     xywh2xyxy,
     xyxy2xywh,
 )
-from utils.metrics import ConfusionMatrix, ap_per_class, box_iou, process_batch
+from utils.metrics import ConfusionMatrix, box_iou, process_batch
 from utils.plots import output_to_target, plot_images, plot_val_study
 from utils.torch_utils import select_device, smart_inference_mode
 
@@ -333,21 +333,20 @@ def run(
 
         callbacks.run("on_val_batch_end", batch_i, im, targets, paths, shapes, preds)
 
-            # Compute metrics
+        # Compute metrics
     stats = [torch.cat(x, 0).cpu().numpy() for x in zip(*stats)]  # to numpy
 
     # === Proposal metrics ===
     if proposal_recall_list:
         proposal_recall = torch.cat(proposal_recall_list, dim=0)  # (n_images, niou)
         mean_recall = proposal_recall.mean(dim=0)  # (niou,)
-        r50 = mean_recall[0].item()   # Recall@IoU=0.5
+        r50 = mean_recall[0].item()  # Recall@IoU=0.5
         r75 = mean_recall[5].item() if len(mean_recall) > 5 else 0.0  # Recall@IoU=0.75
         ar = mean_recall.mean().item()  # Average Recall (0.5:0.95)
-        avg_proposals = n_total_proposals / seen if seen > 0 else 0.0
-        avg_gts = n_total_gts / seen if seen > 0 else 0.0
+        n_total_proposals / seen if seen > 0 else 0.0
+        n_total_gts / seen if seen > 0 else 0.0
     else:
         r50 = r75 = ar = 0.0
-        avg_proposals = avg_gts = 0.0
 
     mp = mr = ar
     map50 = r50
