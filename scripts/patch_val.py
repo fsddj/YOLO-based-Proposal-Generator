@@ -1,8 +1,9 @@
-import re, sys
-sys.stdout.reconfigure(encoding='utf-8')
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
 
 path = "E:\\YOLO-based Proposal Generator\\val.py"
-with open(path, "r", encoding="utf-8") as f:
+with open(path, encoding="utf-8") as f:
     content = f.read()
 
 start = content.find("# Compute metrics")
