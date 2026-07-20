@@ -1,8 +1,9 @@
-import sys, os
-sys.stdout.reconfigure(encoding='utf-8')
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
 
 path = "E:\\YOLO-based Proposal Generator\\utils\\general.py"
-with open(path, "r", encoding="utf-8") as f:
+with open(path, encoding="utf-8") as f:
     content = f.read()
 
 # Find the bad block
@@ -49,11 +50,12 @@ with open(path, "w", encoding="utf-8") as f:
 # Verify
 compile(content, path, "exec")
 print("OK: general.py fixed and syntax verified")
-import sys, os
+import sys
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 path = "E:\\YOLO-based Proposal Generator\\utils\\general.py"
-with open(path, "r", encoding="utf-8") as f:
+with open(path, encoding="utf-8") as f:
     lines = f.readlines()
 
 # Find where the indentation goes wrong.
@@ -71,7 +73,7 @@ if start_idx is None or end_idx is None or start_idx >= end_idx:
     print(f"FAIL: markers not found (start={start_idx}, end={end_idx})")
     sys.exit(1)
 
-print(f"Bad block: lines {start_idx+1}-{end_idx+1}")
+print(f"Bad block: lines {start_idx + 1}-{end_idx + 1}")
 
 # Build the correctly-indented replacement block (8-space indent, inside for loop)
 replacement_lines = [
@@ -113,11 +115,12 @@ try:
     print("OK: general.py fixed and syntax verified")
 except SyntaxError as e:
     print(f"FAIL: syntax error: {e}")
-import sys, os
+import sys
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 path = "E:\\YOLO-based Proposal Generator\\utils\\general.py"
-with open(path, "r", encoding="utf-8") as f:
+with open(path, encoding="utf-8") as f:
     lines = f.readlines()
 
 # Find the "# Compute conf" block by looking for "x[:, 5:]" pattern
@@ -142,7 +145,7 @@ if end_idx is None:
     print("FAIL: # Filter by class not found")
     sys.exit(1)
 
-print(f"Bad block: lines {start_idx+1} to {end_idx+1}")
+print(f"Bad block: lines {start_idx + 1} to {end_idx + 1}")
 
 # Build correctly-indented replacement (all at 8-space base indent)
 new_lines = [

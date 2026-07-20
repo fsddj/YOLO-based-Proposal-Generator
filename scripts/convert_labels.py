@@ -6,8 +6,8 @@ Usage:
     python scripts/convert_labels.py --dir datasets/drone-bird/labels/train
     python scripts/convert_labels.py --dir datasets/drone-bird/labels/val
 """
+
 import argparse
-import os
 from pathlib import Path
 
 
@@ -24,7 +24,7 @@ def convert_labels(label_dir, backup=False):
         return
 
     for label_path in txt_files:
-        with open(label_path, "r") as f:
+        with open(label_path) as f:
             lines = f.readlines()
 
         new_lines = []
@@ -64,7 +64,7 @@ def check_labels(label_dir):
     label_dir = Path(label_dir)
     issues = 0
     for label_path in sorted(label_dir.glob("*.txt")):
-        with open(label_path, "r") as f:
+        with open(label_path) as f:
             for line in f:
                 parts = line.strip().split()
                 if parts and parts[0] != "0":
