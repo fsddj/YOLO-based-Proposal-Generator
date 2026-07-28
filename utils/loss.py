@@ -2,7 +2,7 @@
 """Loss functions."""
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from utils.metrics import bbox_iou
 from utils.torch_utils import de_parallel
@@ -110,19 +110,19 @@ class ComputeLoss:
 
     sort_obj_iou = False
 
-   # Compute losses
+    # Compute losses
     def __init__(self, model, autobalance=False):
         """Initializes ComputeLoss with model and autobalance option, autobalances losses if True."""
         device = next(model.parameters()).device  # get model device
         h = model.hyp  # hyperparameters
 
-       # Define criteria
+        # Define criteria
         BCEobj = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([h["obj_pw"]], device=device))
 
-       # Class label smoothing https://arxiv.org/pdf/1902.04103.pdf eqn 3
+        # Class label smoothing https://arxiv.org/pdf/1902.04103.pdf eqn 3
         # (label smoothing removed — no classification head)
 
-       # Focal loss
+        # Focal loss
         g = h["fl_gamma"]  # focal loss gamma
         if g > 0:
             BCEobj = FocalLoss(BCEobj, g)
@@ -143,7 +143,7 @@ class ComputeLoss:
         lobj = torch.zeros(1, device=self.device)  # object loss
         tbox, indices, anchors = self.build_targets(p, targets)  # targets (no tcls)
 
-       # Losses
+        # Losses
         for i, pi in enumerate(p):  # layer index, layer predictions
             b, a, gj, gi = indices[i]  # image, anchor, gridy, gridx
             tobj = torch.zeros(pi.shape[:4], dtype=pi.dtype, device=self.device)  # target obj
@@ -151,14 +151,14 @@ class ComputeLoss:
             if n := b.shape[0]:
                 pxy, pwh = pi[b, a, gj, gi].split((2, 2), 1)  # target-subset of predictions
 
-               # Regression
+                # Regression
                 pxy = pxy.sigmoid() * 2 - 0.5
                 pwh = (pwh.sigmoid() * 2) ** 2 * anchors[i]
                 pbox = torch.cat((pxy, pwh), 1)  # predicted box
                 iou = bbox_iou(pbox, tbox[i], CIoU=True).squeeze()  # iou(prediction, target)
                 lbox += (1.0 - iou).mean()  # iou loss
 
-               # Objectness
+                # Objectness
                 iou = iou.detach().clamp(0).type(tobj.dtype)
                 if self.sort_obj_iou:
                     j = iou.argsort()
@@ -166,7 +166,6 @@ class ComputeLoss:
                 if self.gr < 1:
                     iou = (1.0 - self.gr) + self.gr * iou
                 tobj[b, a, gj, gi] = iou  # iou ratio
-
 
             obji = self.BCEobj(pi[..., 4], tobj)
             lobj += obji * self.balance[i]  # obj loss
@@ -182,8 +181,8 @@ class ComputeLoss:
         return (lbox + lobj) * bs, torch.cat((lbox, lobj)).detach()
 
     def build_targets(self, p, targets):
-        """Prepares model targets from input targets (image,class,x,y,w,h) for loss computation, returning box,
-        indices, and anchors (no class).
+        """Prepares model targets from input targets (image,class,x,y,w,h) for loss computation, returning box, indices,
+        and anchors (no class).
         """
         na, nt = self.na, targets.shape[0]  # number of anchors, targets
         tbox, indices, anch = [], [], []
@@ -200,7 +199,7 @@ class ComputeLoss:
                     [0, 1],
                     [-1, 0],
                     [0, -1],  # j,k,l,m
-                   # [1, 1], [1, -1], [-1, 1], [-1, -1],  # jk,jm,lk,lm
+                    # [1, 1], [1, -1], [-1, 1], [-1, -1],  # jk,jm,lk,lm
                 ],
                 device=self.device,
             ).float()
@@ -211,15 +210,15 @@ class ComputeLoss:
             anchors, shape = self.anchors[i], p[i].shape
             gain[2:6] = torch.tensor(shape)[[3, 2, 3, 2]]  # xyxy gain
 
-           # Match targets to anchors
+            # Match targets to anchors
             t = targets * gain  # shape(3,n,7)
             if nt:
-               # Matches
+                # Matches
                 r = t[..., 4:6] / anchors[:, None]  # wh ratio
                 j = torch.max(r, 1 / r).max(2)[0] < self.hyp["anchor_t"]  # compare
                 t = t[j]  # filter
 
-               # Offsets
+                # Offsets
                 gxy = t[:, 2:4]  # grid xy
                 gxi = gain[[2, 3]] - gxy  # inverse
                 j, k = ((gxy % 1 < g) & (gxy > 1)).T
@@ -231,7 +230,7 @@ class ComputeLoss:
                 t = targets[0]
                 offsets = 0
 
-           # Define
+            # Define
             b = t[:, 0].long()  # image index
             gxy = t[:, 2:4]
             gwh = t[:, 4:6]
@@ -239,7 +238,7 @@ class ComputeLoss:
             gij = (gxy - offsets).long()
             gi, gj = gij.T  # grid indices
 
-           # Append
+            # Append
             indices.append((b, a, gj.clamp_(0, shape[2] - 1), gi.clamp_(0, shape[3] - 1)))  # image, anchor, grid
             tbox.append(torch.cat((gxy - gij, gwh), 1))  # box
             anch.append(anchors[a])  # anchors
