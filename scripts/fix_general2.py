@@ -1,8 +1,9 @@
-import sys, os
+import sys
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 path = "E:\\YOLO-based Proposal Generator\\utils\\general.py"
-with open(path, "r", encoding="utf-8") as f:
+with open(path, encoding="utf-8") as f:
     lines = f.readlines()
 
 # Find Compute conf block
@@ -11,7 +12,7 @@ end_idx = None
 for i, line in enumerate(lines):
     if "# Compute conf" in line:
         start_idx = i
-    if start_idx is not None and "# Filter by class" in lines[i]:
+    if start_idx is not None and "# Filter by class" in line:
         end_idx = i
         break
 
@@ -19,9 +20,9 @@ if start_idx is None or end_idx is None:
     print(f"FAIL: markers not found (start={start_idx}, end={end_idx})")
     sys.exit(1)
 
-print(f"Bad block: lines {start_idx+1} to {end_idx+1}")
+print(f"Bad block: lines {start_idx + 1} to {end_idx + 1}")
 
-new_blocks = '''        # Compute conf
+new_blocks = """        # Compute conf
         if nc > 0:
             x[:, 5:] *= x[:, 4:5]  # conf = obj_conf * cls_conf (standard YOLO)
         # else: nc=0 (proposal mode) - x[:, 4:5] is already the final conf
@@ -42,13 +43,13 @@ new_blocks = '''        # Compute conf
                 conf = x[:, 4:5]
                 j = torch.zeros_like(conf)
                 x = torch.cat((box, conf, j, mask), 1)[conf.view(-1) > conf_thres]
-'''
+"""
 
-result = lines[:start_idx] + [new_blocks] + lines[end_idx:]
+result = [*lines[:start_idx], new_blocks, *lines[end_idx:]]
 with open(path, "w", encoding="utf-8") as f:
     f.writelines(result)
 
-content = open(path, "r", encoding="utf-8").read()
+content = open(path, encoding="utf-8").read()
 try:
     compile(content, path, "exec")
     print("OK: syntax verified")
